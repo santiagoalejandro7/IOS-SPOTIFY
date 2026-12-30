@@ -1,0 +1,36 @@
+name: Build unsigned iOS IPA
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project
+        run: |
+          mkdir extracted
+          unzip -q mqtt-tool-ios.zip -d extracted
+          p=$(find extracted -name pubspec.yaml -not -path '*/.pub-cache/*' | head -n 1)
+          test -n "$p"
+          echo "PROJECT_DIR=$(dirname "$p")" >> "$GITHUB_ENV"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter pub get
+      - name: Build iOS
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: flutter build ios --release --no-codesign
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          cp -R "$PROJECT_DIR/build/ios/iphoneos/Runner.app" Payload/
+          /usr/bin/ditto -c -k --keepParent Payload MQTT-Tool-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MQTT-Tool-unsigned
+          path: MQTT-Tool-unsigned.ipa
+          if-no-files-found: error
